@@ -1,0 +1,10 @@
+[project]
+name = "aoc2021"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0.0",
+    "scipy>=1.16.3",
+    "tqdm>=4.67.1",
+]

@@ -5,7 +5,6 @@
 # ]
 # ///
 import itertools
-from idlelib.rpc import pickle_code
 
 import numpy as np
 from tqdm import tqdm

@@ -1,1 +1,4 @@
 /venv/
+/2026/data/*
+uv.lock
+.idea/
