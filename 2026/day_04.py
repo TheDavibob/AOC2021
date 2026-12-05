@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import numpy as np
-
+from tqdm import tqdm
 
 sequence = "roygbv"
 
@@ -56,12 +56,70 @@ def shortest_instruction(
     raise ValueError(msg)
 
 
+def megamatch(pattern, debug=False):
+    # Get the length of a match, don't try and find it.
+    eliminated = []
+    if debug:
+        big_set = set(i+1 for i in range(len(pattern)))
+    for i_char, char in enumerate(pattern):
+        if debug:
+            print(f"Character {i_char}: {char}")
+            print(f"Eliminated {len(eliminated)} of {len(pattern)}")
+            print(f"Remaining: {sorted(big_set-set(eliminated))[:5]} ...")
+
+        if char == "?":
+            continue
+
+        search_pair = (char, "?")
+
+        repetition_period = 1
+        while True:
+            if repetition_period in eliminated:
+                repetition_period += 1
+                continue
+
+            pos = i_char
+            while True:
+                if pattern[pos] not in search_pair:
+                    eliminated.append(repetition_period)
+                    break
+
+                pos += repetition_period
+                if pos >= len(pattern):
+                    break
+
+            repetition_period += 1
+            if repetition_period + i_char >= len(pattern):
+                break
+
+    minimum = 1
+    while True:
+        if minimum in eliminated:
+            minimum += 1
+        else:
+            break
+
+    return minimum
+
+
 if __name__ == "__main__":
     this_input = parse_input(true_data)
-    seq = gen_all_inputs(8)
+    # seq = gen_all_inputs(8)
+
+    # count = 0
+    # for line in this_input:
+    #     count += shortest_instruction(seq, line)
+
+    # print(f"Part 1: {count}")
+
+    print("Test (should be 16):", megamatch("rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r"))
 
     count = 0
     for line in this_input:
-        count += shortest_instruction(seq, line)
+        count += megamatch(line)
 
     print(f"Part 1: {count}")
+
+    squashed = "".join(this_input)
+    print(len(squashed))
+    print(f"Part 2: {megamatch(squashed, debug=True)}")  # This doesn't finish but the debug answer makes it clear.
