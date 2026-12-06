@@ -1,130 +1,153 @@
-def dispatch(command: str | None):
-    if command is None:
-        return no_op, ()
-    elif command == "[oct]":
-        return to_oct, ()
-    elif command == "[bksp]":
-        return backspace, ()
-    elif "*" in command:
-        return multiply, (command[-2],)
-    elif "/" in command:
-        return divide, (command[-2],)
-    elif "->" in command:
-        return replace, (command[1], command[-2])
-    else:
-        return append, (command[1],)
+from math import sqrt
+from pathlib import Path
+
+import numpy as np
+
+with open(Path(__file__).parent / "data/day_06") as file:
+    true_data = file.read()
 
 
-def no_op(val: str):
-    return val
-
-
-def to_oct(val: str) -> str:
-    return str(oct(int(val)))[2:]
-
-
-def backspace(val: str) -> str:
-    val = val[:-1]
-    if len(val) == 0:
-        val = "0"
-    return val
-
-
-def append(val: str, arg: str) -> str:
-    if val == "0":
-        return arg
-    else:
-        return val + arg
-
-
-def replace(val: str, arg0: str, arg1: str) -> str:
-    val = val.replace(arg0, arg1)
-    return val
-
-
-def multiply(val: str, arg: str):
-    return str(int(val) * int(arg))
-
-
-def divide(val: str, arg: str):
-    return str(int(val) // int(arg))
-
-
-def operate(current_value, operation):
-    fun, args = dispatch(operation)
-    new_value = fun(current_value, *args)
-    if len(new_value) > 4:
-        return current_value
-
-    return new_value
-
-
-def all_operation_combos(operations_list, n_reps):
-    if n_reps == 1:
-        return [[op] for op in operations_list]
-
-    prev_ops = all_operation_combos(operations_list, n_reps-1)
-
-    these_ops = []
-    for prev_op in prev_ops:
-        for op in operations_list:
-            these_ops.append(prev_op + [op])
-
-    return these_ops
-
-
-def step(operations_list, n_reps=3):
-    seen_values = set()
-
-    op_combos = all_operation_combos(operations_list + [None], n_reps)
-    for op_combo in op_combos:
-        value = "0"
-        for op in op_combo:
-            value = operate(value, op)
-
-        seen_values.add(value)
-
-    return seen_values
-
-
-def all_possible_targets(operator_list):
-    achieved = ["0"]
-    explored = []
-
-    while True:
-        if len(achieved) == 0:
-            break
-        to_explore = achieved.pop(0)
-        if to_explore in explored:
+def parse_input(data):
+    monodir_graph = {}
+    for line in data.split("\n"):
+        if line == "":
             continue
 
-        for op in operator_list:
-            result = operate(to_explore, op)
-            if (result in achieved) or (result in explored):
+        from_node, to_nodes = line.split("-")
+        to_nodes = to_nodes.split(",")
+
+        monodir_graph[int(from_node)] = [int(to_node) for to_node in to_nodes]
+
+    return monodir_graph
+
+
+def make_bidi_graph(monodir_graph):
+    bidir_graph = {k: v.copy() for k, v in monodir_graph.items()}
+    for node, vals in monodir_graph.items():
+        for val in vals:
+            if val not in bidir_graph:
+                bidir_graph[val] = [node]
+            elif node not in bidir_graph[val]:
+                bidir_graph[val].append(node)
+
+    return bidir_graph
+
+
+def find_corners_and_edges(bidir_graph):
+    corners = []
+    edges = []
+    inner = []
+
+    for node, connections in bidir_graph.items():
+        if len(connections) == 4:
+            inner.append(node)
+        elif len(connections) == 3:
+            edges.append(node)
+        elif len(connections) == 2:
+            corners.append(node)
+
+    print(f"{len(corners)} corners")
+    print(f"{len(edges)} edges")
+    print(f"{len(inner)} other pieces")
+
+    print(f"Puzzle size from edges: {(len(edges) / 4 + 2)**2}")
+    print(f"Puzzle size from other pieces: {((sqrt(len(inner))) + 2)**2}")
+
+    return corners, edges, inner
+
+
+def build_map(graph):
+    corners, edges, inner = find_corners_and_edges(graph)
+
+    start_corner = corners[1]
+    long_edge = [start_corner]
+    tail = graph[start_corner][0]
+    long_edge.append(tail)
+    while True:
+        tail_neighbours = graph[tail]
+        for n in tail_neighbours:
+            if n in inner:
+                continue
+            if n in long_edge:
                 continue
 
-            achieved.append(result)
+            break
 
-        explored.append(to_explore)
+        if n == start_corner:
+            break
 
-        print(f"Achieved: {achieved[:5]}..., {len(achieved)} to explore")
-        print(f"Explored: {explored[:5]}..., {len(explored)} explored")
+        long_edge.append(n)
+        tail = n
 
-    return explored
+    long_edge.append(start_corner)
+
+    map_size = len(edges) // 4 + 2
+    grid = np.zeros((map_size, map_size), dtype=int)
+    grid[0, :] = long_edge[:map_size]
+    grid[:, -1] = long_edge[map_size-1:2*map_size-1]
+    grid[-1, :] = long_edge[2*map_size-2:3*map_size-2][::-1]
+    grid[:, 0] = long_edge[3*map_size-3:][::-1]
+
+    # Now fill in
+    remaining = inner.copy()
+    for i_row in range(1, grid.shape[0]-1):
+        for i_col in range(1, grid.shape[1]-1):
+            above = grid[i_row-1, i_col]
+            left = grid[i_row, i_col-1]
+
+            for r in remaining:
+                if above in graph[r] and left in graph[r]:
+                    break
+
+            remaining.remove(r)
+            grid[i_row, i_col] = r
+
+    return grid
+
+
+def targetted_flip(grid):
+    id_locs = [(47, 30), (29, 59), (56, 35)]
+
+    grid_options = [
+        grid,
+        grid[::-1],
+        grid[:, ::-1],
+        grid[::-1, ::-1],
+        grid.T,
+        grid.T[::-1],
+        grid.T[:, ::-1],
+        grid.T[::-1, ::-1],
+    ]
+
+    def find(this_grid, id):
+        loc = np.where(this_grid==id)
+        return loc[0][0], loc[1][0]
+
+    for option in grid_options:
+        id1 = find(option, 1)
+        delta = np.array(id1) - np.array(id_locs[0])
+
+        success = True
+        for this_id in (2, 3):
+            loc = find(option, this_id)
+            this_delta = np.array(loc) - np.array(id_locs[this_id-1])
+            if not np.all(this_delta == delta):
+                success = False
+
+        if success:
+            loc = find(option, 2026)
+            print(loc, delta)
+            final_loc = loc[0] - delta[0], loc[1] - delta[1]
+            print(f"{final_loc[0]},{final_loc[1]}")
 
 
 if __name__ == "__main__":
-    test_operations = ("[9] [*9] [/2] [1->9] [oct] [bksp]").split(" ")
+    graph = make_bidi_graph(parse_input(true_data))
+    grid = build_map(graph)
 
-    out = step(test_operations, 3)
-    print("Test (should be 4268):", sum(int(x) for x in out))
+    centre_point = grid.shape[0] // 2
+    centre_value = grid[centre_point, centre_point]
+    print(f"Part 1: {centre_value}")
 
-    input_operations = ("[*5] [oct] [7] [0->9] [bksp] [8] [1->9] [/3] [*6]").split(" ")
-    out = step(input_operations, 3)
-    print("Part 1:", sum(int(x) for x in out))
-
-    out = all_possible_targets(test_operations)
-    print("Test (should be 35332647):", sum(int(x) for x in out))
-
-    out = all_possible_targets(input_operations)
-    print("Part 2:", sum(int(x) for x in out))
+    print("Part 2:")
+    targetted_flip(grid)
